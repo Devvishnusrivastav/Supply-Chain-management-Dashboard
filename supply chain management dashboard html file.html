@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Supply Chain Mangement Dashboard (Plotly)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <style>
+  
+    :root{
+      --icy-bg: #0fbdc7;    
+      --glass-bg: rgba(255,255,255,0.10);
+      --glass-border: rgba(255,255,255,0.25);
+      --muted: rgba(139, 238, 234, 0.75);
+      --accent: rgba(97, 150, 144, 0.9);
+      --card-radius: 16px;
+      --glass-blur: 10px;
+      --chart-padding: 40px; /* <-- requested padding width for charts */
+    }
+
+    html,body{
+      height:100%;
+      margin:0;
+      font-family: Inter, Roboto, -apple-system, "Segoe UI", "Helvetica Neue", Arial;
+      background: linear-gradient(180deg, var(--icy-bg) 0%, #dff4ff 100%);
+      color:#03314b;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    .app {
+      max-width:1200px;
+      margin:24px auto;
+      padding:20px;
+    }
+
+    header {
+      display:flex;
+      align-items:center;
+      gap:16px;
+      margin-bottom:20px;
+      flex-wrap:wrap;
+    }
+
+    .title {
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+    }
+
+    h1 {
+      margin:0;
+      color: #022b43;
+      font-size:20px;
+      letter-spacing:0.2px;
+    }
+    .subtitle {
+      margin:0;
+      font-size:13px;
+      color:#05516b;
+    }
+
+    /* Controls: glass style */
+    .controls {
+      margin-left:auto;
+      display:flex;
+      align-items:center;
+      gap:10px;
+    }
+
+    label { font-size:13px; color:#03314b; }
+
+    select, button, input[type=file]{
+      padding:8px 10px;
+      border-radius:10px;
+      border:1px solid rgba(2,49,67,0.08);
+      background: linear-gradient(180deg, rgba(255,255,255,0.85), rgba(255,255,255,0.75));
+      font-size:13px;
+      color:#022b43;
+      cursor:pointer;
+      box-shadow: 0 2px 6px rgba(3,19,35,0.06);
+    }
+
+    button { padding:8px 12px; font-weight:600; }
+
+    /* Grid layout */
+    .grid {
+      display:grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap:18px;
+    }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+      .controls { width:100%; justify-content:flex-start; }
+    }
+
+    /* Glassmorphism card */
+    .card {
+      border-radius: var(--card-radius);
+      padding: 16px;
+      min-height:260px;
+      /* glass background */
+      background: linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.04));
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 6px 18px rgba(3,19,35,0.08);
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card.full { grid-column: 1 / -1; }
+
+    .card h3 {
+      margin:0 0 8px 0;
+      font-size:14px;
+      color:#03314b;
+    }
+
+    .summary {
+      color:#03314b;
+      font-size:13px;
+    }
+
+    /* Chart container inner padding (requested) */
+    .chart {
+      width:100%;
+      height:320px;
+      padding: var(--chart-padding); /* 40px */
+      box-sizing: border-box;
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0));
+      border-radius: calc(var(--card-radius) - 8px);
+      /* make sure Plotly can fill available area */
+      display:flex;
+    }
+    .chart > div { flex:1; } /* Plotly will attach inside inner div */
+
+    .small-note { font-size:12px; color:rgba(2,49,67,0.6); margin-top:8px; }
+
+    footer {
+      text-align:center;
+      margin-top:18px;
+      font-size:12px;
+      color:rgba(2,49,67,0.7);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title">
+        <h1>Supply Chain Management Dashboard</h1>
+        <div class="subtitle">Upload your JSON file and the dashboard will render interactively</div>
+      </div>
+
+      <div class="controls" role="toolbar" aria-label="controls">
+        <label for="groupBy">Group by</label>
+        <select id="groupBy" title="Group by">
+          <option value="product_type">Product Type</option>
+          <option value="sku">SKU</option>
+        </select>
+
+        <input id="fileInput" type="file" accept=".json,application/json" aria-label="Upload JSON data" />
+        <button id="resetBtn" title="Reset dashboard">Reset</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card full">
+        <h3>Dataset summary</h3>
+        <div id="summaryText" class="summary">No data loaded yet.</div>
+      </div>
+
+      <div class="card">
+        <h3>Revenue by <span id="salesGroupLabel">Product Type</span></h3>
+        <div class="chart"><div id="salesBar" style="width:100%;height:100%;"></div></div>
+        <div class="small-note">Bar chart: aggregated revenue.</div>
+      </div>
+
+      <div class="card">
+        <h3>Units Sold vs Revenue</h3>
+        <div class="chart"><div id="salesScatter" style="width:100%;height:100%;"></div></div>
+        <div class="small-note">Scatter: product/SKU-level volume vs revenue.</div>
+      </div>
+
+      <div class="card">
+        <h3>Inventory vs Demand</h3>
+        <div class="chart"><div id="inventoryHeat" style="width:100%;height:100%;"></div></div>
+        <div class="small-note">Marker size = inventory value; color = stock levels.</div>
+      </div>
+
+      <div class="card">
+        <h3>Supplier Performance</h3>
+        <div class="chart"><div id="supplierBubble" style="width:100%;height:100%;"></div></div>
+        <div class="small-note">Bubble: lead time vs defect rate; size = production volume.</div>
+      </div>
+
+      <div class="card">
+        <h3>Shipping Efficiency</h3>
+        <div class="chart"><div id="shippingPlot" style="width:100%;height:100%;"></div></div>
+        <div class="small-note">Color = on-time rate; size = shipments.</div>
+      </div>
+
+      <div class="card full">
+        <h3>Profitability & Cost Structure</h3>
+        <div class="chart"><div id="profitPlot" style="width:100%;height:100%;"></div></div>
+        <div class="small-note">Bars: revenue vs aggregated costs by group.</div>
+      </div>
+    </div>
+
+    <footer>Tip: hover points for details, click legend entries to toggle traces.</footer>
+  </div>
+
+<script>
+/* Full interactive JS (same mapping & plotting behavior) */
+/* Field candidate mapping (case-insensitive) */
+const fieldCandidates = {
+  product_type: ['product_type','product type','producttype','product'],
+  sku: ['sku','product_code','product_id'],
+  price: ['price','price_num','unit_price','unitprice'],
+  availability: ['availability','available','in_stock','availability'],
+  units_sold: ['number_of_products_sold','number_of_products_sold','units_sold','number_sold','quantity_sold','numberofproductssold'],
+  revenue: ['revenue_generated','revenue','sales','revenue_generated'],
+  stock_levels: ['stock_levels','stock','stock_num','inventory_level','inventorylevels'],
+  lead_time: ['lead_time','lead_times','leadtime','lead_time_days'],
+  shipping_time: ['shipping_times','shipping_time','shipping_time_days','transit_time','transit_times'],
+  shipping_carrier: ['shipping_carriers','shipping_carrier','carrier','carriers'],
+  shipping_cost: ['shipping_costs','shipping_cost','shippingcosts'],
+  supplier: ['supplier_name','supplier','supplierid','supplier_id'],
+  defect_rate: ['defect_rates','defect_rate','defects_rate'],
+  manufacturing_cost: ['manufacturing_costs','manufacturing_cost'],
+  costs: ['costs','total_cost','other_costs','cost']
+};
+
+function findKey(obj, candidates) {
+  const lower = {};
+  for (const k of Object.keys(obj)) lower[k.toLowerCase()] = k;
+  for (const c of candidates) {
+    const key = c.toLowerCase();
+    if (key in lower) return lower[key];
+  }
+  // loose match: remove spaces/underscores/dashes
+  for (const k of Object.keys(obj)) {
+    const kn = k.toLowerCase().replace(/[\s\-_]/g,'');
+    for (const c of candidates) {
+      if (kn === c.toLowerCase().replace(/[\s\-_]/g,'')) return k;
+    }
+  }
+  return null;
+}
+
+function toNum(v){
+  if (v === undefined || v === null || v === '') return NaN;
+  if (typeof v === 'number') return v;
+  const n = parseFloat(String(v).replace(/,/g,''));
+  return isNaN(n) ? NaN : n;
+}
+
+function parseDefectValue(v){
+  if (v === undefined || v === null) return NaN;
+  if (typeof v === 'number') {
+    return v > 1.5 ? v/100 : v;
+  }
+  const s = String(v).trim();
+  if (s.includes('%')) {
+    const n = parseFloat(s.replace('%',''));
+    return isNaN(n) ? NaN : (n>1.5 ? n/100 : n);
+  }
+  const n = parseFloat(s);
+  return isNaN(n) ? NaN : (n>1.5 ? n/100 : n);
+}
+
+function normalizeRow(row){
+  const r = {};
+  for (const canonical in fieldCandidates){
+    const found = findKey(row, fieldCandidates[canonical]);
+    r[canonical] = found ? row[found] : undefined;
+  }
+  // keep raw fallback fields
+  r.product_type = r.product_type ?? row['product_type'] ?? row['product type'] ?? row['productType'];
+  r.sku = r.sku ?? row['sku'];
+  // numeric conversions
+  r.price = toNum(r.price);
+  r.units_sold = toNum(r.units_sold);
+  r.revenue = toNum(r.revenue);
+  r.stock_levels = toNum(r.stock_levels);
+  r.lead_time = toNum(r.lead_time);
+  r.shipping_time = toNum(r.shipping_time);
+  r.shipping_cost = toNum(r.shipping_cost);
+  r.manufacturing_cost = toNum(r.manufacturing_cost);
+  r.costs = toNum(r.costs);
+  r.defect_rate = parseDefectValue(r.defect_rate);
+  r.supplier = r.supplier ?? row['supplier_name'] ?? row['supplier'];
+  r.production_volumes = toNum(row['production_volumes'] ?? row['production_volume'] ?? row['productionVolume']);
+  // inventory value
+  r.inventory_value = toNum(row['inventory_value']) || ( (!isNaN(r.price) && !isNaN(r.stock_levels)) ? r.price * r.stock_levels : NaN );
+  // derive or parse on_time
+  let ot = null;
+  for (const key of ['on_time_flag','on_time','ontime']) {
+    if (key in row) { ot = row[key]; break; }
+    // case-insensitive
+    for (const k of Object.keys(row)){
+      if (k.toLowerCase().replace(/[\s\-_]/g,'') === key) { ot = row[k]; break; }
+    }
+    if (ot !== null) break;
+  }
+  if (ot !== null){
+    const s = String(ot).trim().toLowerCase();
+    r.on_time = (s==='true'||s==='yes'||s==='1'||s==='y');
+  } else {
+    r.on_time = (!isNaN(r.shipping_time) && !isNaN(r.lead_time)) ? (r.shipping_time <= r.lead_time) : null;
+  }
+  r.shipping_carrier = r.shipping_carrier ?? row['shipping_carriers'] ?? row['shipping_carrier'];
+  r.location = row['location'] ?? row['Location'] ?? row['city'] ?? row['region'];
+  return r;
+}
+
+/* Aggregation helpers */
+function aggregateBy(rows, key) {
+  const map = new Map();
+  rows.forEach(r=>{
+    const g = (r[key] === undefined || r[key] === null) ? 'Unknown' : String(r[key]);
+    if (!map.has(g)) map.set(g, { revenue:0, units:0, stock:0, inventory:0, count:0 });
+    const cur = map.get(g);
+    cur.revenue += (isNaN(r.revenue) ? 0 : r.revenue);
+    cur.units += (isNaN(r.units_sold) ? 0 : r.units_sold);
+    cur.stock += (isNaN(r.stock_levels) ? 0 : r.stock_levels);
+    cur.inventory += (isNaN(r.inventory_value) ? 0 : r.inventory_value);
+    cur.count += 1;
+  });
+  return Array.from(map.entries()).map(([k,v])=>({ group:k, ...v }));
+}
+
+/* Plotting functions (use Plotly) */
+function plotRevenueBar(rows, groupByKey) {
+  const agg = aggregateBy(rows, groupByKey).sort((a,b)=>b.revenue - a.revenue);
+  const x = agg.map(d=>d.group);
+  const y = agg.map(d=>d.revenue);
+  const trace = { x, y, type:'bar', marker:{color:'#3b82f6'}, hovertemplate:'<b>%{x}</b><br>Revenue: %{y:$,.2f}<extra></extra>' };
+  const layout = { margin:{t:20,b:80,l:40,r:20}, xaxis:{tickangle:-45}, yaxis:{title:'Revenue (USD)'} };
+  Plotly.react('salesBar', [trace], layout, {responsive:true});
+}
+
+function plotUnitsRevenueScatter(rows, groupByKey) {
+  if (groupByKey === 'sku') {
+    const x = rows.map(r=>isNaN(r.units_sold)?0:r.units_sold);
+    const y = rows.map(r=>isNaN(r.revenue)?0:r.revenue);
+    const txt = rows.map(r=>`${r.sku || ''}<br>Type: ${r.product_type || ''}`);
+    const trace = { x, y, mode:'markers', type:'scatter', marker:{size:8,color:'#ef4444'}, text:txt,
+      hovertemplate:'%{text}<br>Units: %{x}<br>Revenue: %{y:$,.2f}<extra></extra>' };
+    const layout = { margin:{t:20,b:40}, xaxis:{title:'Units Sold'}, yaxis:{title:'Revenue (USD)'} };
+    Plotly.react('salesScatter', [trace], layout, {responsive:true});
+  } else {
+    const agg = aggregateBy(rows, groupByKey);
+    const x = agg.map(d=>d.units);
+    const y = agg.map(d=>d.revenue);
+    const names = agg.map(d=>d.group);
+    const sizes = agg.map(d=>Math.max(10, Math.log(d.units+1)*8));
+    const trace = { x, y, mode:'markers+text', type:'scatter', text:names, textposition:'top center',
+      marker:{size: sizes, color:'#10b981'}, hovertemplate:'<b>%{text}</b><br>Units: %{x}<br>Revenue: %{y:$,.2f}<extra></extra>' };
+    const layout = { margin:{t:20,b:40}, xaxis:{title:'Units Sold'}, yaxis:{title:'Revenue (USD)'} };
+    Plotly.react('salesScatter', [trace], layout, {responsive:true});
+  }
+}
+
+function plotInventoryHeatmap(rows, groupByKey) {
+  const agg = aggregateBy(rows, groupByKey);
+  const x = agg.map(d=>d.group);
+  const y = agg.map(d=>d.units);
+  const size = agg.map(d=>Math.max(8, Math.log((d.inventory||1)+1)*10));
+  const color = agg.map(d=>d.stock || 0);
+  const trace = {
+    x, y, mode:'markers', marker:{size: size, color: color, colorscale:'YlOrRd', showscale:true, colorbar:{title:'Stock level'}},
+    text: agg.map(d=>`${d.group}<br>Revenue: ${d.revenue.toFixed(2)}<br>Stock: ${d.stock}`),
+    hovertemplate: '%{text}<extra></extra>'
+  };
+  const layout = { margin:{t:20,b:80}, xaxis:{tickangle:-45, title: groupByKey}, yaxis:{title:'Units Sold (aggregated)'} };
+  Plotly.react('inventoryHeat', [trace], layout, {responsive:true});
+}
+
+function plotSupplierBubble(rows) {
+  const map = new Map();
+  rows.forEach(r=>{
+    const s = r.supplier || 'Unknown';
+    if (!map.has(s)) map.set(s, { lead_sum:0, lead_count:0, def_sum:0, def_count:0, prod_sum:0 });
+    const cur = map.get(s);
+    if (!isNaN(r.lead_time)) { cur.lead_sum += r.lead_time; cur.lead_count++; }
+    if (!isNaN(r.defect_rate)) { cur.def_sum += r.defect_rate; cur.def_count++; }
+    if (!isNaN(r.production_volumes)) cur.prod_sum += r.production_volumes;
+  });
+  const data = [];
+  for (const [k,v] of map.entries()){
+    const avgLead = v.lead_count ? v.lead_sum / v.lead_count : NaN;
+    const avgDef = v.def_count ? v.def_sum / v.def_count : NaN;
+    data.push({ supplier:k, avgLead, avgDef, prodSum: v.prod_sum });
+  }
+  const x = data.map(d=>d.avgLead);
+  const y = data.map(d=>d.avgDef);
+  const text = data.map(d=>`${d.supplier}<br>Avg lead: ${isNaN(d.avgLead)?'N/A':d.avgLead.toFixed(2)} days<br>Avg defect: ${isNaN(d.avgDef)?'N/A':(d.avgDef*100).toFixed(2)+'%'}<br>Production: ${d.prodSum}`);
+  const siz = data.map(d=>Math.max(12, Math.log((d.prodSum||1)+1)*20));
+  const trace = { x, y, text, mode:'markers', marker:{size: siz, color:siz, colorscale:'Blues'}, hovertemplate:'%{text}<extra></extra>' };
+  const layout = { margin:{t:20}, xaxis:{title:'Avg Lead Time (days)'}, yaxis:{title:'Avg Defect Rate (fraction)'} };
+  Plotly.react('supplierBubble', [trace], layout, {responsive:true});
+}
+
+function plotShippingEfficiency(rows) {
+  const map = new Map();
+  rows.forEach(r=>{
+    const c = r.shipping_carrier || r.shipping_carrier || 'Unknown';
+    if (!map.has(c)) map.set(c, { time_sum:0, time_count:0, cost_sum:0, cost_count:0, on_time_count:0, shipments:0 });
+    const cur = map.get(c);
+    if (!isNaN(r.shipping_time)) { cur.time_sum += r.shipping_time; cur.time_count++; }
+    if (!isNaN(r.shipping_cost)) { cur.cost_sum += r.shipping_cost; cur.cost_count++; }
+    if (r.on_time === true) cur.on_time_count++;
+    cur.shipments++;
+  });
+  const carriers = [], avgTime = [], avgCost = [], onRate = [], sizes = [];
+  for (const [k,v] of map.entries()){
+    carriers.push(k);
+    avgTime.push(v.time_count ? v.time_sum / v.time_count : 0);
+    avgCost.push(v.cost_count ? v.cost_sum / v.cost_count : 0);
+    onRate.push(v.shipments ? v.on_time_count / v.shipments : 0);
+    sizes.push(Math.max(12, Math.log(v.shipments+1)*20));
+  }
+  const trace = {
+    x: avgTime, y: avgCost, mode:'markers+text', text:carriers, textposition:'top center',
+    marker:{size: sizes, color: onRate, colorscale:'Greens', colorbar:{title:'On-time rate'}, showscale:true},
+    hovertemplate: '<b>%{text}</b><br>Avg Transit (days): %{x:.2f}<br>Avg Cost: %{y:.2f}<br>On-time rate: %{marker.color:.2f}<extra></extra>'
+  };
+  const layout = { margin:{t:20}, xaxis:{title:'Avg Transit Time (days)'}, yaxis:{title:'Avg Shipping Cost'} };
+  Plotly.react('shippingPlot', [trace], layout, {responsive:true});
+}
+
+function plotProfitability(rows, groupByKey) {
+  const map = new Map();
+  rows.forEach(r=>{
+    const g = (r[groupByKey] === undefined || r[groupByKey] === null) ? 'Unknown' : String(r[groupByKey]);
+    if (!map.has(g)) map.set(g, { revenue:0, m_cost:0, ship_cost:0, other:0, count:0 });
+    const cur = map.get(g);
+    cur.revenue += (isNaN(r.revenue) ? 0 : r.revenue);
+    cur.m_cost += (isNaN(r.manufacturing_cost) ? 0 : r.manufacturing_cost);
+    cur.ship_cost += (isNaN(r.shipping_cost) ? 0 : r.shipping_cost);
+    cur.other += (isNaN(r.costs) ? 0 : r.costs);
+    cur.count++;
+  });
+  const arr = Array.from(map.entries()).map(([k,v])=>({ group:k, ...v, totalCost: v.m_cost + v.ship_cost + v.other }));
+  arr.sort((a,b)=>b.group.localeCompare(a.group));
+  const x = arr.map(d=>d.group);
+  const traceRevenue = { x, y: arr.map(d=>d.revenue), name:'Revenue', type:'bar', marker:{color:'#60a5fa'} };
+  const traceCosts = { x, y: arr.map(d=>d.totalCost), name:'Total Costs', type:'bar', marker:{color:'#f87171'} };
+  const layout = { barmode:'group', margin:{t:20,b:80}, xaxis:{tickangle:-45}, yaxis:{title:'USD'} };
+  Plotly.react('profitPlot', [traceRevenue, traceCosts], layout, {responsive:true});
+}
+
+/* Main render */
+function renderAll(rows) {
+  const groupBy = document.getElementById('groupBy').value;
+  document.getElementById('salesGroupLabel').innerText = (groupBy === 'sku') ? 'SKU' : 'Product Type';
+  plotRevenueBar(rows, groupBy);
+  plotUnitsRevenueScatter(rows, groupBy);
+  plotInventoryHeatmap(rows, groupBy);
+  plotSupplierBubble(rows);
+  plotShippingEfficiency(rows);
+  plotProfitability(rows, groupBy);
+}
+
+/* UI interactions */
+const fileInput = document.getElementById('fileInput');
+const groupBySelect = document.getElementById('groupBy');
+const resetBtn = document.getElementById('resetBtn');
+let normalized = [];
+
+fileInput.addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      if (!Array.isArray(parsed)) {
+        alert('Please upload a JSON array of records (objects).');
+        return;
+      }
+      normalized = parsed.map(normalizeRow);
+      const summaryEl = document.getElementById('summaryText');
+      summaryEl.innerHTML = `<div>Rows loaded: <strong>${normalized.length}</strong></div>
+        <div>Detected fields (sample keys): <strong>${Object.keys(parsed[0]||{}).slice(0,10).join(', ')}</strong></div>`;
+      renderAll(normalized);
+    } catch (err) {
+      console.error(err);
+      alert('Could not parse JSON. Please check file format.');
+    }
+  };
+  reader.readAsText(file);
+});
+
+groupBySelect.addEventListener('change', ()=> {
+  if (normalized && normalized.length) renderAll(normalized);
+});
+
+resetBtn.addEventListener('click', ()=>{
+  fileInput.value = '';
+  normalized = [];
+  document.getElementById('summaryText').innerText = 'No data loaded yet.';
+  ['salesBar','salesScatter','inventoryHeat','supplierBubble','shippingPlot','profitPlot'].forEach(id=>{
+    const el = document.getElementById(id);
+    if (el) Plotly.purge(el);
+  });
+});
+</script>
+</body>
+</html>
